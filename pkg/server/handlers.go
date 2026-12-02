@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -91,18 +92,32 @@ func (s *Server) handleParse(w http.ResponseWriter, r *http.Request) {
 
 	var data []byte
 	var err error
+	const maxUpload = 50 << 20
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload+(1<<20))
+	defer r.Body.Close()
+	tooLarge := func(err error) bool { var limit *http.MaxBytesError; return errors.As(err, &limit) }
+	writeError := func(status int, message string) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(ErrorResponse{Error: message})
+	}
 
 	// Handle multipart form upload if present
 	contentType := r.Header.Get("Content-Type")
 	if contentType != "" && strings.HasPrefix(strings.ToLower(contentType), "multipart/form-data") {
-		// Max 50MB
-		if err := r.ParseMultipartForm(50 << 20); err != nil {
+		// Keep multipart metadata bounded and allow limited framing overhead.
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			if tooLarge(err) {
+				writeError(http.StatusRequestEntityTooLarge, "Upload exceeds 50MB limit")
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
 			_ = json.NewEncoder(w).Encode(ErrorResponse{Error: "Failed to parse multipart form: " + err.Error()})
 			return
 		}
 
+		defer r.MultipartForm.RemoveAll()
 		file, _, fileErr := r.FormFile("file")
 		if fileErr != nil {
 			// Try "plan" field name
@@ -116,23 +131,30 @@ func (s *Server) handleParse(w http.ResponseWriter, r *http.Request) {
 		}
 		defer file.Close()
 
-		data, err = io.ReadAll(file)
+		data, err = io.ReadAll(io.LimitReader(file, maxUpload+1))
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
 			_ = json.NewEncoder(w).Encode(ErrorResponse{Error: "Failed to read uploaded file: " + err.Error()})
 			return
 		}
+		if len(data) > maxUpload {
+			writeError(http.StatusRequestEntityTooLarge, "Upload exceeds 50MB limit")
+			return
+		}
 	} else {
 		// Read raw request body
-		data, err = io.ReadAll(io.LimitReader(r.Body, 50<<20))
+		data, err = io.ReadAll(io.LimitReader(r.Body, maxUpload+1))
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
 			_ = json.NewEncoder(w).Encode(ErrorResponse{Error: "Failed to read request body: " + err.Error()})
 			return
 		}
-		defer r.Body.Close()
+		if len(data) > maxUpload {
+			writeError(http.StatusRequestEntityTooLarge, "Upload exceeds 50MB limit")
+			return
+		}
 	}
 
 	// Validate plan JSON
@@ -145,7 +167,7 @@ func (s *Server) handleParse(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Generate DAG without session persistence
-	parser := core.NewParser(plan, ".")
+	parser := core.NewParser(plan, "")
 	graph, err := parser.GenerateGraph()
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")

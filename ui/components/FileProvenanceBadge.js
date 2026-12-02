@@ -75,7 +75,7 @@ export default function FileProvenanceBadge({
         }`}
         title={
           isUnknown
-            ? "Standalone plan: Click to learn why source file is 'unknown file'"
+            ? "Click to learn why the source file is unknown"
             : `Source AST resolved from local configuration (${fileLocation})`
         }
         aria-expanded={isOpen}
@@ -118,7 +118,7 @@ export default function FileProvenanceBadge({
                 <>
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                   <span className="text-amber-600 dark:text-amber-400">
-                    Standalone Ingestion
+                    Source Unavailable
                   </span>
                 </>
               ) : (
@@ -146,8 +146,8 @@ export default function FileProvenanceBadge({
                 numbers.
               </p>
               <p className="text-slate-500 dark:text-slate-400 text-[10px]">
-                In standalone web ingestion without a local workspace, resources
-                gracefully default to{" "}
+                When source files or module metadata are unavailable, resources
+                default to{" "}
                 <code className="px-1 py-0.5 rounded bg-workbench-subpanel text-amber-600 dark:text-amber-400 font-mono">
                   unknown file
                 </code>{" "}

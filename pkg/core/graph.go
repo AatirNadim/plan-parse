@@ -740,8 +740,9 @@ func (p *Parser) GenerateGraph() (*Graph, error) {
 	}
 
 	return &Graph{
-		Nodes:   nodes,
-		Edges:   edges,
-		Summary: summary,
+		Nodes:    nodes,
+		Edges:    edges,
+		Summary:  summary,
+		Warnings: p.warnings,
 	}, nil
 }

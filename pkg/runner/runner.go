@@ -12,6 +12,10 @@ import (
 // CheckTerraformBinary looks for a terraform (or tofu) executable in PATH
 // and verifies it can run.
 func CheckTerraformBinary() (string, error) {
+	return checkTerraformBinaryContext(context.Background())
+}
+
+func checkTerraformBinaryContext(ctx context.Context) (string, error) {
 	binPath, err := exec.LookPath("terraform")
 	if err != nil {
 		binPath, err = exec.LookPath("tofu")
@@ -25,9 +29,12 @@ func CheckTerraformBinary() (string, error) {
 		}
 	}
 
-	cmd := exec.Command(binPath, "version")
+	cmd := exec.CommandContext(ctx, binPath, "version")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", contextError(ctx.Err())
+		}
 		return "", &RunnerError{
 			Category: ErrCategoryExecution,
 			Message:  "Failed to execute Terraform binary",
@@ -51,7 +58,7 @@ func GeneratePlanJSONContext(ctx context.Context, dir string) ([]byte, error) {
 		return nil, err
 	}
 
-	binPath, err := CheckTerraformBinary()
+	binPath, err := checkTerraformBinaryContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -89,6 +96,9 @@ func GeneratePlanJSONContext(ctx context.Context, dir string) ([]byte, error) {
 
 	planOutput, planErr := planCmd.CombinedOutput()
 	if planErr != nil {
+		if ctx.Err() != nil {
+			return nil, contextError(ctx.Err())
+		}
 		return nil, ClassifyTerraformError(string(planOutput), planErr)
 	}
 
@@ -102,6 +112,9 @@ func GeneratePlanJSONContext(ctx context.Context, dir string) ([]byte, error) {
 	showCmd.Stderr = &stderr
 
 	if err := showCmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return nil, contextError(ctx.Err())
+		}
 		combined := stderr.String()
 		if combined == "" {
 			combined = stdout.String()
@@ -110,4 +123,8 @@ func GeneratePlanJSONContext(ctx context.Context, dir string) ([]byte, error) {
 	}
 
 	return stdout.Bytes(), nil
+}
+
+func contextError(err error) *RunnerError {
+	return &RunnerError{Category: ErrCategoryExecution, Message: "Terraform operation interrupted", Details: err.Error(), Hint: "Check Terraform connectivity and use -plan-timeout to adjust the time limit."}
 }

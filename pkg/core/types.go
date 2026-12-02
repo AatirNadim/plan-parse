@@ -98,9 +98,10 @@ type Summary = PlanSummary
 
 // Graph contains the full DAG visualization payload.
 type Graph struct {
-	Nodes   []Node      `json:"nodes"`
-	Edges   []Edge      `json:"edges"`
-	Summary PlanSummary `json:"summary"`
+	Warnings []string    `json:"warnings,omitempty"`
+	Nodes    []Node      `json:"nodes"`
+	Edges    []Edge      `json:"edges"`
+	Summary  PlanSummary `json:"summary"`
 }
 
 // GetActionColor returns the display color associated with an action.

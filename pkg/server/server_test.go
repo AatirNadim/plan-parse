@@ -463,3 +463,37 @@ func TestEmbeddedStaticFiles(t *testing.T) {
 		}
 	})
 }
+
+func TestParseRejectsOversizedRequests(t *testing.T) {
+	srv := server.NewServer("127.0.0.1", 0, nil)
+	payload := bytes.Repeat([]byte("x"), (50<<20)+1)
+	t.Run("raw", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/api/parse", bytes.NewReader(payload))
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, req)
+		if w.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("got status %d, want 413", w.Code)
+		}
+	})
+	t.Run("multipart", func(t *testing.T) {
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		part, err := writer.CreateFormFile("file", "plan.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = part.Write(payload); err != nil {
+			t.Fatal(err)
+		}
+		if err = writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/parse", &body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, req)
+		if w.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("got status %d, want 413", w.Code)
+		}
+	})
+}

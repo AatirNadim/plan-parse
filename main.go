@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -42,6 +43,7 @@ func main() {
 		noBanner    bool
 		showVersion bool
 		collapsed   bool
+		planTimeout time.Duration
 	)
 
 	flag.StringVar(&planPath, "plan", "", "Path to Terraform plan JSON file")
@@ -53,6 +55,7 @@ func main() {
 	flag.BoolVar(&showVersion, "version", false, "Print version information and exit")
 	flag.BoolVar(&showVersion, "v", false, "Print version information and exit (shorthand)")
 	flag.BoolVar(&collapsed, "collapsed", true, "Start with graph collapsed to mutating resources")
+	flag.DurationVar(&planTimeout, "plan-timeout", 30*time.Minute, "Maximum time for Terraform plan and show (0 disables timeout)")
 	flag.Parse()
 
 	if showVersion {
@@ -105,7 +108,13 @@ func main() {
 		}
 
 		log.Printf("Validating Terraform directory: %s", absDir)
-		planData, err := runner.GeneratePlanJSON(absDir)
+		ctx := context.Background()
+		cancel := func() {}
+		if planTimeout > 0 {
+			ctx, cancel = context.WithTimeout(ctx, planTimeout)
+		}
+		planData, err := runner.GeneratePlanJSONContext(ctx, absDir)
+		cancel()
 		if err != nil {
 			var runnerErr *runner.RunnerError
 			if errors.As(err, &runnerErr) {

@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -517,4 +518,22 @@ func TestGeneratePlanJSON(t *testing.T) {
 			t.Errorf("expected ErrCategoryInitialization, got %s", runnerErr.Category)
 		}
 	})
+}
+
+func TestCancelledPlanContext(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("terraform {}"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(binDir, "terraform"), []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := GeneratePlanJSONContext(ctx, dir)
+	if err == nil || !strings.Contains(err.Error(), "context canceled") {
+		t.Fatalf("expected cancellation error, got %v", err)
+	}
 }

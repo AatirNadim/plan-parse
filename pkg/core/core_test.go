@@ -905,3 +905,21 @@ func TestExportPlanGraphFixture(t *testing.T) {
 // 		t.Fatalf("failed to write tf_plan_graph.json: %v", err)
 // 	}
 // }
+
+func TestSourceDiscoveryWarningForInvalidManifest(t *testing.T) {
+	dir := t.TempDir()
+	manifestDir := filepath.Join(dir, ".terraform", "modules")
+	if err := os.MkdirAll(manifestDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(manifestDir, "modules.json"), []byte("invalid"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	graph, err := core.NewParser(&tfjson.Plan{}, dir).GenerateGraph()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(graph.Warnings) == 0 {
+		t.Fatal("expected warning for invalid module manifest")
+	}
+}

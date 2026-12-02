@@ -59,6 +59,7 @@ flowchart TD
 The CLI entry point is implemented in `main.go`. When invoked, the binary parses command-line flags:
 - `-plan string`: Path to an existing Terraform plan JSON file.
 - `-dir string`: Path to a directory containing Terraform configuration files (`.tf` / `.tf.json`).
+- `-plan-timeout duration`: Maximum time for Terraform version, plan and show (default `30m`; `0` disables the timeout).
 - `-port int`: TCP port to bind the HTTP listener (default: `9000`).
 - `-addr string`: Interface address to bind the listener (default: `127.0.0.1`).
 - `-no-browser bool`: Suppresses automatic browser launch when set to `true`.

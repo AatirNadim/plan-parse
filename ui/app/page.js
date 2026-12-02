@@ -47,6 +47,7 @@ export default function Home() {
 
   // Workbench loading & layout computation progress states
   const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [connectionError, setConnectionError] = useState("");
   const [isLayoutComputing, setIsLayoutComputing] = useState(false);
 
   // Compute collapsed graph representation with transitive edge bridging
@@ -137,15 +138,12 @@ export default function Home() {
     async function init() {
       try {
         const [statusRes, graphRes] = await Promise.all([
-          fetch("/api/status").catch((err) => {
-            console.warn("Failed to fetch /api/status:", err);
-            return null;
-          }),
-          fetch("/api/graph").catch((err) => {
-            console.warn("Failed to fetch /api/graph:", err);
-            return null;
-          }),
+          fetch("/api/status"),
+          fetch("/api/graph"),
         ]);
+        if (!statusRes.ok || !graphRes.ok) {
+          throw new Error(`Server returned HTTP ${!statusRes.ok ? statusRes.status : graphRes.status}`);
+        }
 
         let isCli = false;
         if (statusRes && statusRes.ok) {
@@ -177,6 +175,7 @@ export default function Home() {
         }
       } catch (err) {
         console.error("Failed to initialize plan-parse:", err);
+        setConnectionError(err.message || "Could not connect to the plan-parse server.");
       } finally {
         setIsInitialLoading(false);
       }
@@ -825,6 +824,18 @@ export default function Home() {
         theme={theme}
         onToggleTheme={toggleTheme}
       />
+
+      {connectionError && (
+        <div role="alert" className="px-4 py-2 bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-100 text-sm flex items-center justify-between gap-3">
+          <span>Could not load the plan: {connectionError}. Check that the server is running.</span>
+          <button className="underline shrink-0" onClick={() => window.location.reload()}>Reload</button>
+        </div>
+      )}
+      {graphData?.warnings?.length > 0 && (
+        <div role="status" className="px-4 py-2 bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100 text-sm">
+          Source locations may be incomplete: {graphData.warnings.join("; ")}
+        </div>
+      )}
 
       {/* Main Workbench Middle Area */}
       <div className="flex-1 flex min-h-0 relative overflow-hidden">

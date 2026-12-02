@@ -1,8 +1,10 @@
 package core
 
 import (
+	"fmt"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/hashicorp/terraform-config-inspect/tfconfig"
@@ -19,11 +21,13 @@ type Parser struct {
 	plan          *tfjson.Plan
 	moduleConfigs map[string]*tfconfig.Module
 	workingDir    string
+	warnings      []string
 }
 
 // NewParser creates a new Parser with optional modules.json detection around workingDir.
 func NewParser(plan *tfjson.Plan, workingDir string) *Parser {
 	configs := make(map[string]*tfconfig.Module)
+	var warnings []string
 
 	if workingDir != "" {
 		manifestPath, baseDir := FindModulesJSON(workingDir)
@@ -31,6 +35,16 @@ func NewParser(plan *tfjson.Plan, workingDir string) *Parser {
 			locations, err := LoadModuleLocations(manifestPath, baseDir)
 			if err == nil {
 				configs = LoadModuleConfigs(locations, baseDir)
+				for key, dir := range locations {
+					if _, ok := configs[key]; !ok {
+						warnings = append(warnings, fmt.Sprintf("Cannot read module %s at %s", key, dir))
+					}
+				}
+				if _, ok := configs[""]; !ok {
+					warnings = append(warnings, "Cannot read root module configuration")
+				}
+			} else {
+				warnings = append(warnings, fmt.Sprintf("Cannot read module manifest: %v", err))
 			}
 		} else {
 			// Try loading root module config directly if present
@@ -41,10 +55,12 @@ func NewParser(plan *tfjson.Plan, workingDir string) *Parser {
 		}
 	}
 
+	sort.Strings(warnings)
 	return &Parser{
 		plan:          plan,
 		moduleConfigs: configs,
 		workingDir:    workingDir,
+		warnings:      warnings,
 	}
 }
 

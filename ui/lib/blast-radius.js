@@ -47,6 +47,42 @@ function normalizeGraphData(graphData) {
   return { nodes, edges };
 }
 
+// Graph payloads are immutable; a new payload (or arrays) represents a new view.
+// Weak keys allow old expanded, collapsed, and isolated graphs to be collected.
+const blastGraphCache = new WeakMap();
+
+function getBlastGraphIndex(graphData) {
+  const cached = blastGraphCache.get(graphData);
+  if (cached && cached.nodes === graphData.nodes && cached.edges === graphData.edges) {
+    return cached;
+  }
+
+  const { nodes, edges } = normalizeGraphData(graphData);
+  const nodeMap = new Map();
+  for (const node of nodes) {
+    if (node && node.id) nodeMap.set(node.id, node);
+  }
+
+  // Edges point from dependent to prerequisite, so index by target.
+  const downstreamAdj = new Map();
+  for (const edge of edges) {
+    const src = edge.source;
+    const tgt = edge.target;
+    if (!src || !tgt) continue;
+    if (!downstreamAdj.has(tgt)) downstreamAdj.set(tgt, []);
+    downstreamAdj.get(tgt).push({ sourceId: src, edgeId: edge.id || `${src}->${tgt}` });
+  }
+
+  const index = { nodes: graphData.nodes, edges: graphData.edges, nodeMap, downstreamAdj };
+  blastGraphCache.set(graphData, index);
+  return index;
+}
+
+// Prepare the index when a graph view becomes active, before a node is selected.
+export function prepareBlastGraphIndex(graphData) {
+  if (graphData) getBlastGraphIndex(graphData);
+}
+
 /**
  * Computes the complete multi-hop downstream blast radius for a given node.
  *
@@ -86,34 +122,10 @@ export function computeBlastRadius(nodeId, graphData, options = {}) {
 
   if (!nodeId || !graphData) return emptyResult;
 
-  const { nodes, edges } = normalizeGraphData(graphData);
-
-  // Map nodes by ID
-  const nodeMap = new Map();
-  for (const n of nodes) {
-    if (n && n.id) {
-      nodeMap.set(n.id, n);
-    }
-  }
+  const { nodeMap, downstreamAdj } = getBlastGraphIndex(graphData);
 
   const rootNode = nodeMap.get(nodeId) || null;
   if (!rootNode) return emptyResult;
-
-  // Build incoming adjacency: target -> array of { sourceId, edgeId, edge }
-  // Since edges point from dependent (source) to dependency (target),
-  // incoming edges to `nodeId` represent the direct casualties.
-  const downstreamAdj = new Map();
-  for (const edge of edges) {
-    const src = edge.source;
-    const tgt = edge.target;
-    if (!src || !tgt) continue;
-
-    if (!downstreamAdj.has(tgt)) {
-      downstreamAdj.set(tgt, []);
-    }
-    const edgeId = edge.id || `${src}->${tgt}`;
-    downstreamAdj.get(tgt).push({ sourceId: src, edgeId, edge });
-  }
 
   // Multi-hop BFS traversal
   const visited = new Set([nodeId]);

@@ -14,7 +14,8 @@ import { getCytoscapeStyles } from "../lib/cytoscape-styles";
 import { exportGraphAsPng, exportGraphAsSvg, registerCytoscapeSvgPlugin } from "../lib/export-image";
 import { collapseGraph } from "../lib/graph-collapse";
 import { useTheme } from "../lib/use-theme";
-import { computeBlastRadius, extractBlastSubgraph } from "../lib/blast-radius";
+import { computeBlastRadius, extractBlastSubgraph, prepareBlastGraphIndex } from "../lib/blast-radius";
+import { refreshGraph } from "../lib/refresh-graph";
 
 export default function Home() {
   const { theme, toggleTheme } = useTheme();
@@ -48,6 +49,7 @@ export default function Home() {
   // Workbench loading & layout computation progress states
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [connectionError, setConnectionError] = useState("");
+  const [refreshMessage, setRefreshMessage] = useState(null);
   const [isLayoutComputing, setIsLayoutComputing] = useState(false);
 
   // Compute collapsed graph representation with transitive edge bridging
@@ -69,6 +71,10 @@ export default function Home() {
     }
     return base;
   }, [graphData, isCollapsed, collapsedGraph, isBlastIsolated, blastIsolatedNodeId, blastDepthFilter, blastMutatingOnly]);
+
+  useEffect(() => {
+    prepareBlastGraphIndex(activeGraphData);
+  }, [activeGraphData]);
 
   // Current blast radius analysis of the selected node
   const currentBlastRadius = useMemo(() => {
@@ -766,6 +772,7 @@ export default function Home() {
   }, [activeGraphData, cyReady, selectAndFocusNode]);
 
   const handlePlanParsed = useCallback((newGraph, fileName) => {
+    setRefreshMessage(null);
     setGraphData(newGraph);
     setCliLoaded(false);
     setDisabled(false);
@@ -777,6 +784,23 @@ export default function Home() {
       setPlanName(fileName);
     }
   }, [cliOptionCollapsed]);
+
+  const handleRefreshGraph = useCallback(() => {
+    try {
+      const refreshed = refreshGraph(graphData);
+      prepareBlastGraphIndex(refreshed);
+      pendingNavigateNodeIdRef.current = null;
+      setSelectedNode(null);
+      setDiffModalNode(null);
+      setPopoverState(null);
+      setIsBlastIsolated(false);
+      setBlastIsolatedNodeId(null);
+      setGraphData(refreshed);
+      setRefreshMessage({ error: false, text: "Graph validated and refreshed from the current plan." });
+    } catch (err) {
+      setRefreshMessage({ error: true, text: `Graph refresh failed: ${err.message}` });
+    }
+  }, [graphData]);
 
   const handleOpenUpload = useCallback(() => {
     setIsSidebarOpen(true);
@@ -820,10 +844,18 @@ export default function Home() {
         isExporting={isExporting}
         isCollapsed={isCollapsed}
         onToggleCollapse={handleToggleCollapse}
+        onRefreshGraph={handleRefreshGraph}
         collapsedCount={collapsedCount}
         theme={theme}
         onToggleTheme={toggleTheme}
       />
+
+      {refreshMessage && (
+        <div role={refreshMessage.error ? "alert" : "status"} className={`px-4 py-2 text-sm flex items-center justify-between gap-3 ${refreshMessage.error ? "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-100" : "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100"}`}>
+          <span>{refreshMessage.text}</span>
+          <button className="underline shrink-0" onClick={() => setRefreshMessage(null)}>Dismiss</button>
+        </div>
+      )}
 
       {connectionError && (
         <div role="alert" className="px-4 py-2 bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-100 text-sm flex items-center justify-between gap-3">

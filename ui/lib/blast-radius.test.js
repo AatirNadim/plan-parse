@@ -104,6 +104,22 @@ describe("Blast Radius Engine", () => {
   });
 
   describe("computeBlastRadius", () => {
+    it("reuses the graph index and rebuilds it when graph data changes", () => {
+      let edgeReads = 0;
+      const edge = { id: "ab", get source() { edgeReads++; return "a"; }, target: "b" };
+      const graph = { nodes: [{ id: "a" }, { id: "b" }], edges: [edge] };
+
+      assert.deepEqual(computeBlastRadius("b", graph).all.map((n) => n.id), ["a"]);
+      assert.equal(edgeReads, 1);
+      computeBlastRadius("a", graph);
+      assert.equal(edgeReads, 1);
+
+      graph.edges = [{ id: "ba", source: "b", target: "a" }];
+      assert.deepEqual(computeBlastRadius("a", graph).all.map((n) => n.id), ["b"]);
+      const otherView = { nodes: graph.nodes, edges: [] };
+      assert.equal(computeBlastRadius("a", otherView).all.length, 0);
+    });
+
     it("computes direct (1-hop) and multi-hop (transitive) downstream casualties", () => {
       const result = computeBlastRadius("aws_vpc.main", sampleGraph);
 

@@ -26,6 +26,7 @@ function AppHeader({
   isExporting = null,
   isCollapsed = false,
   onToggleCollapse,
+  onRefreshGraph,
   collapsedCount = 0,
   theme = "dark",
   onToggleTheme,
@@ -178,6 +179,16 @@ function AppHeader({
       <div className="flex items-center gap-1.5">
         {hasGraph && (
           <>
+            <button
+              onClick={onRefreshGraph}
+              title="Validate and rebuild the current graph (does not reload the plan file)"
+              className="px-2 py-1 rounded text-xs font-mono text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-workbench-subpanel hover:bg-workbench-hover border border-workbench-border transition flex items-center gap-1.5 cursor-pointer"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7v5h-5M4 17v-5h5M5.5 9a7 7 0 0112-2L20 12M4 12l2.5 5a7 7 0 0012-2" />
+              </svg>
+              <span>Refresh</span>
+            </button>
             {/* Collapse / Mutations Only Toggle */}
             <button
               onClick={onToggleCollapse}

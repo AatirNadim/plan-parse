@@ -1,7 +1,7 @@
 # ==============================================================================
 # Stage 1: Build Frontend UI
 # ==============================================================================
-FROM node:22-alpine AS ui-builder
+FROM --platform=$BUILDPLATFORM node:22-alpine AS ui-builder
 
 WORKDIR /app/ui
 
@@ -12,12 +12,12 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store pnpm install
 
 # Copy UI source files and generate static export
 COPY ui/ ./
-RUN pnpm run build
+RUN pnpm run build && test -f out/index.html
 
 # ==============================================================================
 # Stage 2: Build Go Backend Binary
 # ==============================================================================
-FROM golang:1.27.1-alpine AS go-builder
+FROM --platform=$BUILDPLATFORM golang:1.27.1-alpine AS go-builder
 
 WORKDIR /app
 
@@ -35,7 +35,9 @@ COPY --from=ui-builder /app/ui/out ./pkg/server/ui/out
 
 # Compile static Go binary
 ARG VERSION=dev
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w -X main.version=${VERSION}" -o /app/plan-parse main.go
+ARG TARGETOS
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w -X main.version=${VERSION}" -o /app/plan-parse main.go
 
 # ==============================================================================
 # Stage 3: Minimal Production Runtime
